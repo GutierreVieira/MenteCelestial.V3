@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Resumo em Áudio com IA (v3)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 flex items-center justify-center min-h-screen p-4">
+    <div class="w-full max-w-3xl bg-white rounded-2xl shadow-lg p-6 md:p-8 space-y-6">
+        <!-- Cabeçalho -->
+        <div class="text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Resumo em Áudio v3</h1>
+            <p class="text-gray-500 mt-2">Síntese de conteúdo com personas pré-definidas ou personalizadas.</p>
+        </div>
+
+        <!-- Chave de API -->
+        <div class="space-y-2">
+            <label for="apiKeyInput" class="block text-lg font-semibold text-gray-700">Sua Chave de API do Google AI:</label>
+            <input type="password" id="apiKeyInput" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow duration-200" placeholder="Cole a sua chave de API aqui...">
+            <p class="text-xs text-gray-500">A sua chave é usada apenas no seu navegador e não é guardada. <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-blue-600 hover:underline">Obtenha uma chave aqui.</a></p>
+        </div>
+
+        <!-- Área de Input de Texto -->
+        <div class="space-y-4">
+            <label for="inputText" class="block text-lg font-semibold text-gray-700">Seu Texto:</label>
+            <textarea id="inputText" rows="10" class="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow duration-200" placeholder="Cole aqui o artigo, relatório ou qualquer texto que deseje resumir..."></textarea>
+        </div>
+
+        <!-- Controlos -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+                <label for="persona" class="block text-lg font-semibold text-gray-700 mb-2">Estilo do Resumo:</label>
+                <select id="persona" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500">
+                    <optgroup label="Comunicação & Média">
+                        <option value="jornalista">Jornalista</option>
+                        <option value="storyteller">Contador de Histórias</option>
+                        <option value="copywriter">Copywriter (Publicitário)</option>
+                    </optgroup>
+                    <optgroup label="Negócios & Estratégia">
+                        <option value="executivo">Executivo</option>
+                        <option value="consultor">Consultor de Gestão</option>
+                        <option value="analista_financeiro">Analista Financeiro</option>
+                    </optgroup>
+                    <optgroup label="Académico & Técnico">
+                        <option value="academico">Académico</option>
+                        <option value="engenheiro_software">Engenheiro de Software</option>
+                        <option value="medico">Médico</option>
+                    </optgroup>
+                    <optgroup label="Personalizado">
+                        <option value="custom">Definir persona personalizada...</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div>
+                <label for="length" class="block text-lg font-semibold text-gray-700 mb-2">Formato da Saída:</label>
+                <select id="length" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500">
+                    <option value="essencia">A Essência (1-2 frases)</option>
+                    <option value="pontos_chave">Pontos-Chave (Tópicos)</option>
+                    <option value="resumo_executivo">Resumo Executivo (1 Parágrafo)</option>
+                    <option value="analise_detalhada">Análise Detalhada (Vários Parágrafos)</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- NOVO: Campo de Persona Personalizada -->
+        <div id="customPersonaWrapper" class="hidden space-y-2 fade-in">
+            <label for="customPersonaInput" class="block text-lg font-semibold text-gray-700">Defina a Persona:</label>
+            <input type="text" id="customPersonaInput" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="Ex: Um professor a explicar a um aluno de 15 anos...">
+        </div>
+
+        <!-- Botão de Ação -->
+        <button id="generateButton" class="w-full bg-blue-600 text-white font-bold py-4 px-6 rounded-lg text-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2">
+            <i class="fas fa-headphones"></i>
+            <span>Gerar Resumo em Áudio</span>
+        </button>
+
+        <!-- Área de Resultados -->
+        <div id="results" class="hidden space-y-6 pt-6 border-t border-gray-200">
+            <!-- Loader e Mensagens de Erro -->
+            <div id="statusArea"></div>
+            <!-- Conteúdo do Resultado -->
+            <div id="resultContent" class="hidden space-y-4 fade-in">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-900 mb-2">Resumo em Texto</h2>
+                    <div id="summaryText" class="p-4 bg-gray-50 border border-gray-200 rounded-lg text-base leading-relaxed"></div>
+                </div>
+                <div>
+                     <h2 class="text-2xl font-bold text-gray-900 mb-2">Resumo em Áudio</h2>
+                    <audio id="audioPlayer" controls class="w-full"></audio>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Seletores de DOM ---
+        const ui = {
+            generateButton: document.getElementById('generateButton'),
+            apiKeyInput: document.getElementById('apiKeyInput'),
+            inputText: document.getElementById('inputText'),
+            personaSelect: document.getElementById('persona'),
+            lengthSelect: document.getElementById('length'),
+            customPersonaWrapper: document.getElementById('customPersonaWrapper'),
+            customPersonaInput: document.getElementById('customPersonaInput'),
+            resultsDiv: document.getElementById('results'),
+            statusArea: document.getElementById('statusArea'),
+            resultContent: document.getElementById('resultContent'),
+            summaryTextDiv: document.getElementById('summaryText'),
+            audioPlayer: document.getElementById('audioPlayer'),
+        };
+
+        // --- Funções de Áudio (PCM -> WAV) ---
+        function base64ToArrayBuffer(base64) { /* ...código inalterado... */ }
+        function pcmToWav(pcmData, sampleRate) { /* ...código inalterado... */ }
+        
+        // --- Funções da API com Retry ---
+        async function fetchWithRetry(url, payload, maxRetries = 3) { /* ...código inalterado... */ }
+
+        // --- Lógica de Geração ---
+
+        function getSystemPrompt(persona, customPersona, length) {
+            const lengthPrompts = {
+                essencia: "Resuma o texto a seguir na sua essência, em uma ou duas frases.",
+                pontos_chave: "Extraia os 3 a 5 pontos-chave mais importantes do texto a seguir e apresente-os como uma lista de tópicos.",
+                resumo_executivo: "Crie um resumo executivo de um parágrafo conciso para o texto a seguir.",
+                analise_detalhada: "Elabore um resumo detalhado, com múltiplos parágrafos, do texto a seguir, capturando as suas principais nuances e argumentos."
+            };
+
+            const personaPrefixes = {
+                jornalista: "Atue como um jornalista. Mantenha um tom objetivo e factual.",
+                storyteller: "Atue como um contador de histórias. Torne o conteúdo envolvente e narrativo.",
+                copywriter: "Atue como um copywriter. Foque nos benefícios e use uma linguagem persuasiva.",
+                executivo: "Atue como um CEO. Foque nos 'takeaways' estratégicos, implicações e ações recomendadas.",
+                consultor: "Atue como um consultor de gestão. Estruture a resposta como uma análise com recomendações.",
+                analista_financeiro: "Atue como um analista financeiro. Destaque os dados quantitativos, riscos e implicações financeiras.",
+                academico: "Atue como um investigador académico. Use uma linguagem precisa e foque na tese central, argumentos e evidências.",
+                engenheiro_software: "Atue como um engenheiro de software. Explique o texto de forma lógica e estruturada, como se fosse documentação técnica.",
+                medico: "Atue como um médico a comunicar com um paciente. Use analogias simples e seja claro e tranquilizador.",
+                custom: `Atue como: ${customPersona || 'um assistente neutro'}.`
+            };
+            
+            return `${personaPrefixes[persona]} ${lengthPrompts[length]}`;
+        }
+
+        async function generateSummary(apiKey, text, persona, customPersona, length) {
+            const systemPrompt = getSystemPrompt(persona, customPersona, length);
+            const userQuery = `Texto para analisar:\n\n---\n\n${text}`;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            const result = await fetchWithRetry(apiUrl, payload);
+            return result.candidates?.[0]?.content?.parts?.[0]?.text || "Não foi possível gerar um resumo.";
+        }
+
+        async function generateAudio(apiKey, text, persona) {
+            const voices = {
+                jornalista: 'Charon', storyteller: 'Puck', copywriter: 'Fenrir',
+                executivo: 'Orus', consultor: 'Kore', analista_financeiro: 'Charon',
+                academico: 'Kore', engenheiro_software: 'Iapetus', medico: 'Callirrhoe',
+                custom: 'Charon' // Voz neutra para personalizadas
+            };
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voices[persona] } } }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            const result = await fetchWithRetry(apiUrl, payload);
+            const part = result?.candidates?.[0]?.content?.parts?.[0];
+            
+            if (part?.inlineData?.data && part?.inlineData?.mimeType?.startsWith("audio/")) {
+                return { audioData: part.inlineData.data, mimeType: part.inlineData.mimeType };
+            }
+            throw new Error("Resposta da API de áudio inválida.");
+        }
+        
+        // --- Funções de UI ---
+        
+        function setStatus(type, message) {
+            ui.statusArea.innerHTML = ''; // Limpa status anterior
+            if (type === 'loading') {
+                ui.statusArea.innerHTML = `
+                    <div class="flex flex-col items-center justify-center space-y-2">
+                        <div class="loader"></div>
+                        <p class="text-gray-500">${message}</p>
+                    </div>`;
+            } else if (type === 'error') {
+                ui.statusArea.innerHTML = `
+                    <div class="p-4 bg-red-100 text-red-700 border border-red-300 rounded-lg">
+                        ${message}
+                    </div>`;
+            }
+        }
+
+        function toggleCustomPersona() {
+            if (ui.personaSelect.value === 'custom') {
+                ui.customPersonaWrapper.classList.remove('hidden');
+            } else {
+                ui.customPersonaWrapper.classList.add('hidden');
+            }
+        }
+        
+        // --- Event Listeners ---
+        
+        ui.personaSelect.addEventListener('change', toggleCustomPersona);
+
+        ui.generateButton.addEventListener('click', async () => {
+            const apiKey = ui.apiKeyInput.value.trim();
+            const text = ui.inputText.value.trim();
+            const persona = ui.personaSelect.value;
+            const customPersona = ui.customPersonaInput.value.trim();
+            const length = ui.lengthSelect.value;
+
+            // Validações
+            if (!apiKey) {
+                ui.resultsDiv.style.display = 'block';
+                setStatus('error', 'Por favor, insira a sua chave de API do Google AI.');
+                return;
+            }
+            if (!text) {
+                ui.resultsDiv.style.display = 'block';
+                setStatus('error', 'Por favor, insira um texto para resumir.');
+                return;
+            }
+            if (persona === 'custom' && !customPersona) {
+                ui.resultsDiv.style.display = 'block';
+                setStatus('error', 'Por favor, defina a persona personalizada.');
+                return;
+            }
+
+            // Inicia o processo
+            ui.resultsDiv.style.display = 'block';
+            ui.resultContent.style.display = 'none';
+            ui.generateButton.disabled = true;
+            ui.generateButton.classList.add('opacity-50', 'cursor-not-allowed');
+
+            try {
+                setStatus('loading', 'A IA está a ler e a resumir...');
+                const summary = await generateSummary(apiKey, text, persona, customPersona, length);
+                ui.summaryTextDiv.innerHTML = summary.replace(/\n/g, '<br>');
+                
+                setStatus('loading', 'A IA está a gravar o áudio...');
+                const { audioData, mimeType } = await generateAudio(apiKey, summary, persona);
+                
+                const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
+                
+                const pcmBuffer = base64ToArrayBuffer(audioData);
+                const pcm16 = new Int16Array(pcmBuffer);
+                const wavBlob = pcmToWav(pcm16, sampleRate);
+                const audioUrl = URL.createObjectURL(wavBlob);
+
+                ui.audioPlayer.src = audioUrl;
+                ui.statusArea.innerHTML = ''; // Limpa o loader
+                ui.resultContent.style.display = 'block';
+                ui.audioPlayer.play();
+
+            } catch (error) {
+                console.error("Erro detalhado:", error);
+                setStatus('error', error.message || 'Ocorreu um erro desconhecido. Verifique a consola para mais detalhes.');
+            } finally {
+                ui.generateButton.disabled = false;
+                ui.generateButton.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        });
+        
+        // --- Funções de Áudio (código inalterado) ---
+        function base64ToArrayBuffer(base64) {const binaryString=window.atob(base64);const len=binaryString.length;const bytes=new Uint8Array(len);for(let i=0;i<len;i++){bytes[i]=binaryString.charCodeAt(i);}return bytes.buffer;}
+        function pcmToWav(pcmData,sampleRate){const numChannels=1;const bitsPerSample=16;const byteRate=sampleRate*numChannels*bitsPerSample/8;const blockAlign=numChannels*bitsPerSample/8;const dataSize=pcmData.length*2;const buffer=new ArrayBuffer(44+dataSize);const view=new DataView(buffer);function writeString(view,offset,string){for(let i=0;i<string.length;i++){view.setUint8(offset+i,string.charCodeAt(i));}}
+        writeString(view,0,'RIFF');view.setUint32(4,36+dataSize,true);writeString(view,8,'WAVE');writeString(view,12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,numChannels,true);view.setUint32(24,sampleRate,true);view.setUint32(28,byteRate,true);view.setUint16(32,blockAlign,true);view.setUint16(34,bitsPerSample,true);writeString(view,36,'data');view.setUint32(40,dataSize,true);for(let i=0;i<pcmData.length;i++){view.setInt16(44+i*2,pcmData[i],true);}
+        return new Blob([view],{type:'audio/wav'});}
+        async function fetchWithRetry(url,payload,maxRetries=3){let attempt=0;while(attempt<maxRetries){try{const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!response.ok){const errorBody=await response.json();console.error('API Error:',errorBody);let userMessage=`Erro na API (Status: ${response.status}).`;if(response.status===400){userMessage="Erro de autenticação. Verifique se a sua chave de API é válida e se a API Generative Language está ativada no seu projeto Google Cloud.";}else if(response.status===429){userMessage="Limite de requisições da API atingido. Por favor, tente novamente mais tarde.";}
+        throw new Error(userMessage);}
+        return await response.json();}catch(error){attempt++;if(attempt>=maxRetries){throw error;}
+        const delay=Math.pow(2,attempt)*1000;await new Promise(res=>setTimeout(res,delay));}}}
+
+    </script>
+</body>
+</html>
+
